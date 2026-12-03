@@ -44,8 +44,9 @@ export function pivots(candles, k = 2) {
     let isHigh = true, isLow = true;
     for (let j = i - k; j <= i + k; j++) {
       if (j === i) continue;
-      if (candles[j][H] >= candles[i][H]) isHigh = false;
-      if (candles[j][L] <= candles[i][L]) isLow = false;
+      // Strict on the left, allow a tie on the right, so a double top/bottom still counts once.
+      if (j < i ? candles[j][H] >= candles[i][H] : candles[j][H] > candles[i][H]) isHigh = false;
+      if (j < i ? candles[j][L] <= candles[i][L] : candles[j][L] < candles[i][L]) isLow = false;
     }
     if (isHigh) highs.push({ price: candles[i][H], i });
     if (isLow) lows.push({ price: candles[i][L], i });
@@ -108,17 +109,24 @@ export function buildPlan(side, ctx, s) {
   // and never closer than one normal candle or 0.5% (stops under 0.35% went 0-for-16).
   let stop = s.stop ?? null, stopWhy = 'your stop';
   if (stop == null) {
+    // Only swings from the last 12 hours (24 x 30m candles) count as the structure to hide behind.
+    // If there's none, use the extreme of the last 3 hours (6 x 30m candles).
+    const recentFrom = ctx.c30m.length - 24;
+    const recent = ctx.c30m.slice(-6);
     if (long) {
-      const below = ctx.piv30.lows.filter(p => p.price < entry).map(p => p.price);
-      const swing = below.length ? Math.max(...below) : Math.min(...ctx.c30m.slice(-12).map(r => r[L]));
-      stop = swing - 0.25 * atr; stopWhy = below.length ? 'under the nearest 30m swing low' : 'under the recent 30m lows';
+      const below = ctx.piv30.lows.filter(p => p.i >= recentFrom && p.price < entry).map(p => p.price);
+      const swing = below.length ? Math.max(...below) : Math.min(...recent.map(r => r[L]));
+      stop = swing - 0.25 * atr; stopWhy = below.length ? 'under the nearest 30m swing low' : 'under the last 3 hours of 30m lows';
     } else {
-      const above = ctx.piv30.highs.filter(p => p.price > entry).map(p => p.price);
-      const swing = above.length ? Math.min(...above) : Math.max(...ctx.c30m.slice(-12).map(r => r[H]));
-      stop = swing + 0.25 * atr; stopWhy = above.length ? 'over the nearest 30m swing high' : 'over the recent 30m highs';
+      const above = ctx.piv30.highs.filter(p => p.i >= recentFrom && p.price > entry).map(p => p.price);
+      const swing = above.length ? Math.min(...above) : Math.max(...recent.map(r => r[H]));
+      stop = swing + 0.25 * atr; stopWhy = above.length ? 'over the nearest 30m swing high' : 'over the last 3 hours of 30m highs';
     }
     const minDist = Math.max(entry * 0.005, atr);
-    if (Math.abs(entry - stop) < minDist) {
+    if (long ? stop >= entry : stop <= entry) {
+      stop = long ? entry - minDist : entry + minDist;
+      stopWhy = 'one normal 30m swing past entry (no structure on that side of your entry)';
+    } else if (Math.abs(entry - stop) < minDist) {
       stop = long ? entry - minDist : entry + minDist;
       stopWhy += ', widened to one normal 30m swing';
     }
