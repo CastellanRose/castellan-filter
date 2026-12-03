@@ -195,8 +195,8 @@ export function buildPlan(side, ctx, s) {
   let riskCap = s.riskPerTrade;
   let capNote = `$${s.riskPerTrade} per trade`;
   if (isFinite(room) && room > 0 && room / 2 < riskCap) { riskCap = room / 2; capNote = `half of today's $${room.toFixed(0)} room`; }
-  // Daily stop: losses already taken today count against the day's loss limit.
-  const dayLeft = (s.dailyStop ?? Infinity) - (s.lostToday ?? 0);
+  // Daily stop: measured from today's start (the reset), so wins add room and losses take it away.
+  const dayLeft = (s.dailyStop ?? Infinity) + (s.todayPnl ?? 0);
   if (dayLeft < riskCap) { riskCap = Math.max(0, dayLeft); capNote = `what's left of today's $${s.dailyStop} loss limit`; }
   if (dayLeft <= 0) capNote = `today's $${s.dailyStop} loss limit is reached: stop for the day`;
   if (!(room > 0)) { riskCap = 0; capNote = 'no room left above the floor'; }
