@@ -42,7 +42,7 @@
   .log { margin-top: 12px; }
   .source { font-size: 13px; color: var(--dim); margin: 6px 0 0; }
   .source a { color: var(--text); }
-  #stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  #stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(95px, 1fr)); gap: 8px; margin-bottom: 12px; }
   #stats div { background: #0f1218; border: 1px solid var(--line); border-radius: 8px; padding: 8px; text-align: center; }
   #stats b { display: block; font-size: 20px; }
   #stats span { font-size: 12px; color: var(--dim); }
@@ -53,6 +53,7 @@
   footer { color: var(--dim); font-size: 13px; margin-top: 24px; }
   footer a { color: var(--text); }
   .note { border-color: var(--wait); }
+  #journal a, #walletStatus a { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -125,12 +126,23 @@
     <div id="cards"></div>
   </div>
 
+  <section id="wallet">
+    <h2>Solana record</h2>
+    <p class="source" style="margin-top:0">Stamp each plan on Solana <b>before</b> the trade and its result after. The stamp carries the time, the plan and your gut call, so nobody (you included) can change it later. Network: <span id="netLabel"></span>.</p>
+    <div class="row" style="flex-wrap:wrap;margin-top:10px">
+      <button id="connect" style="width:auto">Connect Phantom</button>
+      <button id="airdrop" class="secondary">Get free test SOL</button>
+      <span id="walletAddr"></span> <span id="walletBal" class="source" style="margin:0"></span>
+    </div>
+    <p id="walletStatus" class="source"></p>
+  </section>
+
   <section id="journal">
     <div class="row" style="justify-content:space-between"><h2>Journal</h2><button id="export" class="secondary">Export CSV</button></div>
     <div id="stats"></div>
     <div class="scroll">
       <table>
-        <thead><tr><th>When</th><th>Coin</th><th>Side</th><th>Entry / stop / target</th><th>Plan</th><th>Gut call</th><th>Outcome</th><th>Result</th></tr></thead>
+        <thead><tr><th>When</th><th>Coin</th><th>Side</th><th>Entry / stop / target</th><th>Plan</th><th>Gut call</th><th>Outcome</th><th>Result</th><th>On Solana</th></tr></thead>
         <tbody id="jrows"></tbody>
       </table>
     </div>

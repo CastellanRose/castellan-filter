@@ -21,6 +21,7 @@ Data by Coingecko API.
 | `index.html` | The page |
 | `js/engine.js` | The rulebook math (walls, stops, gates, score, size). No network, easy to test |
 | `js/app.js` | Gets data, draws the results, keeps the journal in your browser |
+| `js/solana.js` | Builds the Solana Memo transaction for the stamps (Phantom signs it) |
 | `api/cg.js` | A private relay to CoinGecko. The API key stays on the server, never in the page or this repo |
 
 CoinGecko data used: `/coins/markets` (price, 24h range, volume, BTC's last hour), `/coins/{id}/ohlc` (4h candles over 14 days for walls and EMAs, 30m candles over 1 day for stops), `/coins/{id}/market_chart` (60 daily closes for RSI).
@@ -41,6 +42,9 @@ Add `?demo` to the address to try it with sample data and no key.
 
 Changing a file on GitHub makes Vercel update the site by itself.
 
-## Roadmap (hackathon week 2)
-- **Stamp each plan and gut call on Solana before the trade**, and its result after. That makes the track record public and impossible to edit.
-- Scoreboard built from the on-chain record.
+## Solana record
+
+Each journal entry can be **stamped on Solana** with the Memo program: the plan (coin, side, entry, stop, target, R, score, verdict, risk and the gut call) before the trade, and the result after, which points back to the plan. The time on chain shows the plan came first. Nobody can edit it afterwards, the trader included, so the track record can be checked by anyone in the Solana explorer.
+
+- `js/solana.js` builds the memo transaction by hand (no libraries) and Phantom signs and sends it.
+- It runs on **Solana devnet** (free test SOL). In Phantom: Settings, Developer Settings, turn on Testnet Mode and pick Solana Devnet.

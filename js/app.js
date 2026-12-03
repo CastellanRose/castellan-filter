@@ -1,4 +1,5 @@
 import { buildContext, buildPlan, fmtPrice, sampleMarket } from './engine.js';
+import * as sol from './solana.js';
 
 const $ = sel => document.querySelector(sel);
 const DEFAULTS = {
@@ -99,7 +100,7 @@ function planCard(p, ctx) {
       <tr><td>Stop</td><td>${fmtPrice(p.stop)} <small>(${p.stopPct.toFixed(2)}%, ${p.stopWhy})</small></td></tr>
       <tr><td>Target</td><td>${fmtPrice(p.target)} <small>(${p.targetWhy})</small></td></tr>
       <tr><td>Reward:risk</td><td>${p.rr.toFixed(2)}R after fees</td></tr>
-      <tr><td>First profit</td><td>${fmtPrice(p.firstProfit)} <small>(1.5R: take a partial, then trail)</small></td></tr>
+      ${Math.abs(p.firstProfit - p.entry) < Math.abs(p.target - p.entry) ? `<tr><td>First profit</td><td>${fmtPrice(p.firstProfit)} <small>(1.5R: take a partial, then trail)</small></td></tr>` : ''}
       ${p.nextWall ? `<tr><td>Next wall</td><td>${fmtPrice(p.nextWall.price)} <small>(${p.nextWall.why}; ${p.rrNext.toFixed(2)}R if price gets through the first wall)</small></td></tr>` : ''}
     </table>
     <h4>Gates (all must pass)</h4>
@@ -161,7 +162,8 @@ function renderJournal() {
     <div><b>${journal.length}</b><span>plans</span></div>
     <div><b>${done.length ? Math.round(wins / done.length * 100) + '%' : '-'}</b><span>win rate</span></div>
     <div><b>${rs.length ? (rs.reduce((a, b) => a + b, 0) / rs.length).toFixed(2) + 'R' : '-'}</b><span>average R</span></div>
-    <div><b>${guts.length ? Math.round(guts.filter(Boolean).length / guts.length * 100) + '%' : '-'}</b><span>gut right</span></div>`;
+    <div><b>${guts.length ? Math.round(guts.filter(Boolean).length / guts.length * 100) + '%' : '-'}</b><span>gut right</span></div>
+    <div><b>${journal.filter(j => j.planSig).length}</b><span>stamped on Solana</span></div>`;
   $('#jrows').innerHTML = journal.map((j, i) => `
     <tr>
       <td>${new Date(j.at).toLocaleString()}</td>
@@ -174,9 +176,74 @@ function renderJournal() {
         ${['open', 'win', 'loss', 'even', 'skipped'].map(o => `<option ${o === j.outcome ? 'selected' : ''}>${o}</option>`).join('')}
       </select></td>
       <td><input data-i="${i}" class="resR" type="number" step="0.1" value="${j.resultR ?? ''}" placeholder="R"></td>
+      <td>${solCell(j, i)}</td>
     </tr>`).join('');
   document.querySelectorAll('select.outcome').forEach(el => el.onchange = () => { journal[el.dataset.i].outcome = el.value; save(); });
   document.querySelectorAll('input.resR').forEach(el => el.onchange = () => { const v = parseFloat(el.value); journal[el.dataset.i].resultR = isFinite(v) ? v : null; save(); });
+  document.querySelectorAll('button.stamp').forEach(b => b.onclick = () => stampRow(+b.dataset.i, b.dataset.kind, b));
+}
+
+// ---------- Solana ----------
+function solCell(j, i) {
+  if (j.sample) return '<small>sample, not stamped</small>';
+  const link = (sig, label) => `<a href="${sol.NETWORK.explorer(sig)}" target="_blank" rel="noopener">${label} ✓</a>`;
+  const parts = [];
+  parts.push(j.planSig ? link(j.planSig, 'plan') : `<button class="stamp secondary" data-i="${i}" data-kind="plan">Stamp plan</button>`);
+  const closed = ['win', 'loss', 'even'].includes(j.outcome);
+  if (j.planSig && closed) parts.push(j.resultSig ? link(j.resultSig, 'result') : `<button class="stamp secondary" data-i="${i}" data-kind="result">Stamp result</button>`);
+  return parts.join(' ');
+}
+
+async function stampRow(i, kind, btn) {
+  const j = journal[i];
+  btn.disabled = true; btn.textContent = 'Check Phantom...';
+  try {
+    if (!sol.provider()?.publicKey) await connectWallet();
+    const sig = await sol.stamp(kind === 'plan' ? sol.planMemo(j) : sol.resultMemo(j));
+    if (kind === 'plan') { j.planSig = sig; j.planStampedAt = new Date().toISOString(); }
+    else { j.resultSig = sig; j.resultStampedAt = new Date().toISOString(); }
+    save();
+    $('#walletStatus').textContent = 'Stamped. It can take a few seconds to show in the explorer.';
+    refreshBalance();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = kind === 'plan' ? 'Stamp plan' : 'Stamp result';
+    $('#walletStatus').textContent = stampError(e);
+  }
+}
+
+function stampError(e) {
+  const m = (e && e.message) || String(e);
+  if (/reject|denied|cancel/i.test(m)) return 'You cancelled it in Phantom. Nothing was sent.';
+  if (/blockhash|not found/i.test(m)) return 'Phantom may be on the wrong network. In Phantom: Settings, Developer Settings, turn on Testnet Mode and choose Solana Devnet.';
+  if (/insufficient|debit|0x1/i.test(m)) return 'Not enough test SOL. Press "Get free test SOL" first.';
+  return 'Could not stamp: ' + m;
+}
+
+async function connectWallet() {
+  const addr = await sol.connect();
+  $('#walletAddr').textContent = addr.slice(0, 4) + '...' + addr.slice(-4);
+  $('#connect').textContent = 'Connected';
+  await refreshBalance();
+  return addr;
+}
+
+async function refreshBalance() {
+  const p = sol.provider();
+  if (!p?.publicKey) return;
+  try { $('#walletBal').textContent = (await sol.balanceSol(p.publicKey.toString())).toFixed(4) + ' test SOL'; }
+  catch { $('#walletBal').textContent = 'balance unavailable'; }
+}
+
+async function getTestSol() {
+  try {
+    const addr = sol.provider()?.publicKey ? sol.provider().publicKey.toString() : await connectWallet();
+    $('#walletStatus').textContent = 'Asking the test network for 0.5 free SOL...';
+    await sol.airdrop(addr);
+    setTimeout(refreshBalance, 4000);
+    $('#walletStatus').textContent = 'Requested. The balance updates in a few seconds.';
+  } catch (e) {
+    $('#walletStatus').innerHTML = 'The free faucet is busy (it limits requests). Try <a href="https://faucet.solana.com" target="_blank" rel="noopener">faucet.solana.com</a> with your Phantom address.';
+  }
 }
 function save() { store.set('cf_journal', journal); renderJournal(); }
 
@@ -195,5 +262,8 @@ function exportCsv() {
 for (const k of Object.keys(DEFAULTS)) $('#' + k).value = settings[k];
 $('#scan').onclick = runScan;
 $('#export').onclick = exportCsv;
+$('#connect').onclick = () => connectWallet().catch(e => $('#walletStatus').textContent = e.message);
+$('#airdrop').onclick = getTestSol;
+$('#netLabel').textContent = sol.NETWORK.label;
 if (demo) $('#demoNote').hidden = false;
 renderJournal();
