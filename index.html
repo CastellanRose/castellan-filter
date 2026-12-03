@@ -73,8 +73,10 @@
         <label>Leverage on this market (x)<input id="leverage" type="number" step="1" min="1"></label>
         <label>Fee per side (%)<input id="feePct" type="number" step="0.001"></label>
         <label>Score needed to trade (of 5)<input id="minScore" type="number" step="1" min="0" max="5"></label>
+        <label>Daily loss limit ($)<input id="dailyStop" type="number" step="1" min="0"></label>
+        <label>Lost so far today ($)<input id="lostToday" type="number" step="0.01" min="0"></label>
       </div>
-      <p class="source">Risk is capped at half of today's room (equity minus floor). Settings stay in this browser only.</p>
+      <p class="source">Risk is capped at half of today's room (equity minus floor) and at what's left of today's loss limit. Settings stay in this browser only.</p>
     </details>
   </section>
 

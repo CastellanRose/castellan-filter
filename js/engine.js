@@ -67,7 +67,7 @@ export function fmtPrice(p) {
   if (p == null || !isFinite(p)) return '-';
   const a = Math.abs(p);
   if (a >= 10000) return p.toFixed(0);
-  if (a >= 100) return p.toFixed(2);
+  if (a >= 10) return p.toFixed(2);
   if (a >= 1) return p.toFixed(4);
   return Number(p.toPrecision(5)).toString();
 }
@@ -195,6 +195,10 @@ export function buildPlan(side, ctx, s) {
   let riskCap = s.riskPerTrade;
   let capNote = `$${s.riskPerTrade} per trade`;
   if (isFinite(room) && room > 0 && room / 2 < riskCap) { riskCap = room / 2; capNote = `half of today's $${room.toFixed(0)} room`; }
+  // Daily stop: losses already taken today count against the day's loss limit.
+  const dayLeft = (s.dailyStop ?? Infinity) - (s.lostToday ?? 0);
+  if (dayLeft < riskCap) { riskCap = Math.max(0, dayLeft); capNote = `what's left of today's $${s.dailyStop} loss limit`; }
+  if (dayLeft <= 0) capNote = `today's $${s.dailyStop} loss limit is reached: stop for the day`;
   if (!(room > 0)) { riskCap = 0; capNote = 'no room left above the floor'; }
   let riskUsd = riskCap * gutFactor;
   let units = risk > 0 ? riskUsd / risk : 0;

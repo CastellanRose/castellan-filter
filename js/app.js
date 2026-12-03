@@ -3,7 +3,7 @@ import { buildContext, buildPlan, fmtPrice, sampleMarket } from './engine.js';
 const $ = sel => document.querySelector(sel);
 const DEFAULTS = {
   equity: 10000, floor: 9800, riskPerTrade: 150, maxNotional: 30000,
-  leverage: 3, feePct: 0.015, minScore: 4,
+  leverage: 3, feePct: 0.015, minScore: 4, dailyStop: 150, lostToday: 0,
 };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
