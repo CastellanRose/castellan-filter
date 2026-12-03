@@ -111,7 +111,9 @@ export async function stamp(memoText) {
   if (!p || !p.publicKey) throw new Error('Connect Phantom first');
   const { value } = await rpc('getLatestBlockhash', [{ commitment: 'finalized' }]);
   const message = buildMemoMessage(p.publicKey.toString(), value.blockhash, memoText);
-  const res = await p.request({ method: 'signAndSendTransaction', params: { message: b58encode(message) } });
+  // Phantom reads a whole unsigned transaction: 1 empty signature slot, then the message.
+  const tx = new Uint8Array([...compactU16(1), ...new Uint8Array(64), ...message]);
+  const res = await p.request({ method: 'signAndSendTransaction', params: { message: b58encode(tx) } });
   return res.signature;
 }
 
