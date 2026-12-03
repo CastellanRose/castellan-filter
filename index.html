@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Castellan Filter: plan the trade before you take it</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --text:#e8e9ec; --dim:#9aa1ad; --ok:#3ecf8e; --no:#ff6b6b; --wait:#f5b942; --accent:#9b87f5; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  h1 + p { margin: 0 0 20px; color: var(--dim); }
+  h2 { font-size: 20px; margin: 0 0 6px; }
+  h3 { margin: 0; font-size: 17px; }
+  h4 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); }
+  small { color: var(--dim); }
+  section, .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: 13px; color: var(--dim); }
+  input, select, button { font: inherit; color: var(--text); background: #0f1218; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; }
+  button { background: var(--accent); color: #0f1115; font-weight: 600; border: 0; cursor: pointer; }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); width: auto; }
+  .grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row input[type=checkbox] { width: auto; }
+  details summary { cursor: pointer; font-weight: 600; }
+  #cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .card header { display: flex; justify-content: space-between; align-items: center; }
+  .badge { padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 13px; }
+  .v-trade { background: rgba(62,207,142,.15); color: var(--ok); }
+  .v-wait { background: rgba(245,185,66,.15); color: var(--wait); }
+  .v-no { background: rgba(255,107,107,.15); color: var(--no); }
+  .why { color: var(--dim); margin: 6px 0 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  .plan td { padding: 4px 0; vertical-align: top; }
+  .plan td:first-child { color: var(--dim); width: 110px; }
+  ul.checks { list-style: none; padding: 0; margin: 0; }
+  ul.checks li { padding: 3px 0; }
+  ul.checks small { display: block; margin-left: 22px; }
+  ul.plain small { display: inline; margin: 0; }
+  .ok { color: var(--ok); } .no { color: var(--no); }
+  .log { margin-top: 12px; }
+  .source { font-size: 13px; color: var(--dim); margin: 6px 0 0; }
+  .source a { color: var(--text); }
+  #stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  #stats div { background: #0f1218; border: 1px solid var(--line); border-radius: 8px; padding: 8px; text-align: center; }
+  #stats b { display: block; font-size: 20px; }
+  #stats span { font-size: 12px; color: var(--dim); }
+  .scroll { overflow-x: auto; }
+  #journal table td, #journal table th { padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 13px; text-align: left; white-space: nowrap; }
+  #journal input, #journal select { padding: 4px 6px; width: 90px; }
+  #status { color: var(--wait); min-height: 1.5em; margin: 8px 0 0; }
+  footer { color: var(--dim); font-size: 13px; margin-top: 24px; }
+  footer a { color: var(--text); }
+  .note { border-color: var(--wait); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Castellan Filter</h1>
+  <p>Plan the trade before you take it. Five hard gates, five scored checks, a size that fits your account, and a gut call on the record.</p>
+
+  <section class="note" id="demoNote" hidden>You are looking at <b>sample data</b>, not live prices. Remove <code>?demo</code> from the address for live CoinGecko data.</section>
+
+  <section>
+    <details>
+      <summary>Your account and rules</summary>
+      <div class="grid" style="margin-top:12px">
+        <label>Equity ($)<input id="equity" type="number" step="0.01"></label>
+        <label>Floor you must stay above ($)<input id="floor" type="number" step="0.01"></label>
+        <label>Max risk per trade ($)<input id="riskPerTrade" type="number" step="1"></label>
+        <label>Max position size ($)<input id="maxNotional" type="number" step="100"></label>
+        <label>Leverage on this market (x)<input id="leverage" type="number" step="1" min="1"></label>
+        <label>Fee per side (%)<input id="feePct" type="number" step="0.001"></label>
+        <label>Score needed to trade (of 5)<input id="minScore" type="number" step="1" min="0" max="5"></label>
+      </div>
+      <p class="source">Risk is capped at half of today's room (equity minus floor). Settings stay in this browser only.</p>
+    </details>
+  </section>
+
+  <section>
+    <div class="grid">
+      <label>Coin
+        <select id="coin">
+          <option value="solana">Solana (SOL)</option>
+          <option value="bitcoin">Bitcoin (BTC)</option>
+          <option value="ethereum">Ethereum (ETH)</option>
+          <option value="zcash">Zcash (ZEC)</option>
+          <option value="hyperliquid">Hyperliquid (HYPE)</option>
+          <option value="near">NEAR</option>
+          <option value="jupiter-exchange-solana">Jupiter (JUP)</option>
+          <option value="jito-governance-token">Jito (JTO)</option>
+          <option value="raydium">Raydium (RAY)</option>
+          <option value="pyth-network">Pyth (PYTH)</option>
+          <option value="render-token">Render (RENDER)</option>
+          <option value="bonk">Bonk (BONK)</option>
+          <option value="dogwifcoin">dogwifhat (WIF)</option>
+        </select>
+      </label>
+      <label>Or a CoinGecko id<input id="customId" placeholder="e.g. helium"></label>
+      <label>Entry (blank = current price)<input id="entry" type="number" step="any"></label>
+      <label>Long stop (blank = auto)<input id="stopLong" type="number" step="any"></label>
+      <label>Short stop (blank = auto)<input id="stopShort" type="number" step="any"></label>
+    </div>
+    <div class="row" style="margin-top:10px"><input id="catalyst" type="checkbox"><label for="catalyst" style="color:var(--text)">Big news (CPI, Fed, jobs data, a vote) is due while the trade would be open</label></div>
+
+    <h4>Your gut call, before you look at the result</h4>
+    <div class="grid">
+      <label>Direction
+        <select id="gutDir"><option value="">No call</option><option value="long">Long</option><option value="short">Short</option></select>
+      </label>
+      <label>Confidence (%)<input id="gutConf" type="number" min="0" max="100" step="5"></label>
+      <label>Kind
+        <select id="gutKind"><option value="calm hunch">Calm hunch</option><option value="urge">Urge</option></select>
+      </label>
+    </div>
+    <button id="scan" style="margin-top:14px">Scan both sides</button>
+    <p id="status"></p>
+  </section>
+
+  <div id="results" hidden>
+    <section id="market"></section>
+    <div id="cards"></div>
+  </div>
+
+  <section id="journal">
+    <div class="row" style="justify-content:space-between"><h2>Journal</h2><button id="export" class="secondary">Export CSV</button></div>
+    <div id="stats"></div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>When</th><th>Coin</th><th>Side</th><th>Entry / stop / target</th><th>Plan</th><th>Gut call</th><th>Outcome</th><th>Result</th></tr></thead>
+        <tbody id="jrows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    Planning tool only. It never places trades and is not financial advice.
+    Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Coingecko API</a>.
+  </footer>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
