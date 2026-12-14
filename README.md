@@ -3,7 +3,7 @@
 Plan the trade before you take it.
 
 **Live app:** https://castellan-filter.vercel.app
-**Demo video:** (add link)
+**Demo video:** https://youtu.be/n9Jj4HWFl9g
 
 Built for Long Tail: Analytics, Data & Media (Superteam x CoinGecko, December 2026). The project was started on Dec 3, 2026, so everything in this repo was built from Dec 3 onward.
 
