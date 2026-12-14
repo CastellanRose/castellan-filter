@@ -2,6 +2,11 @@
 
 Plan the trade before you take it.
 
+**Live app:** https://castellan-filter.vercel.app
+**Demo video:** (add link)
+
+Built for Long Tail: Analytics, Data & Media (Superteam x CoinGecko, December 2026). The project was started on Dec 3, 2026, so everything in this repo was built from Dec 3 onward.
+
 Castellan Filter scans a coin, checks **both** the long and the short side, and gives each one a verdict: **Trade**, **Wait** or **No trade**. It uses a real trader's rulebook (Trade Filter System v2), built from a live prop-firm challenge:
 
 - **5 hard gates.** Fail any one and it's no trade. They cover liquidity, a stop at least 0.5% away, at least 3R after fees to the nearest wall, stop size × leverage of 20% or less, and no big news (CPI, Fed, jobs data) while the trade would be open.
@@ -12,7 +17,64 @@ Castellan Filter scans a coin, checks **both** the long and the short side, and 
 
 It never places trades. It's a planning tool, not financial advice.
 
-Data by Coingecko API.
+Data by CoinGecko API.
+
+## Screenshots
+
+**Scan:** both sides of HYPE checked against the five gates and five scored checks. Here both fail the 3R gate, so the verdict is No trade.
+
+![Scan of HYPE, long and short, both No trade](screenshots/1-scan.png)
+
+**Journal:** every plan, the gut call made before the result, the outcome, and the Solana stamps.
+
+![Journal with win rate, average R and gut accuracy](screenshots/2-journal.png)
+
+**Solana stamp:** a plan written to Solana devnet with the Memo program, as seen in the explorer.
+
+![Plan memo on Solana devnet explorer](screenshots/3-stamp.png)
+
+## Setup
+
+You need Node.js 18 or newer.
+
+1. `git clone https://github.com/CastellanRose/castellan-filter`
+2. `cd castellan-filter`
+
+**Try it with no key (sample data)**
+
+3. `npx serve .`
+4. Open http://localhost:3000/?demo
+
+**Run it with live CoinGecko data**
+
+3. `cp .env.example .env` and put your own CoinGecko API key after `COINGECKO_API_KEY=`
+4. `npx vercel dev` (this runs the page and the `api/cg.js` relay together)
+5. Open http://localhost:3000
+
+**Put it online**
+
+1. Push the repo to your GitHub, then in Vercel choose **Add New…**, **Project**, and import it.
+2. Under **Environment Variables**, add `COINGECKO_API_KEY` with your key. **The key goes only here, never in a file.**
+3. Click **Deploy**. Every change pushed to GitHub updates the site by itself.
+
+## How CoinGecko API is used
+
+All CoinGecko calls go through `api/cg.js`, a small server relay on Vercel. The API key stays on the server, never in the page or this repo, and the relay only allows the read-only paths below.
+
+| CoinGecko endpoint | What it feeds |
+|---|---|
+| `/coins/markets` | Price, 24h range and 24h volume (the liquidity gate and the day-range check), plus BTC's last hour (the "does BTC agree" check) |
+| `/coins/{id}/ohlc` | 4h candles over 14 days for walls, targets and the 4h EMAs; 30m candles over 1 day for stop placement |
+| `/coins/{id}/market_chart` | 60 daily closes for the daily RSI check |
+
+Every number on the scan comes from these calls, and the scan shows "Data by CoinGecko API" with a link.
+
+## How Solana is used
+
+Each journal entry can be **stamped on Solana** with the Memo program: the plan (coin, side, entry, stop, target, R, score, verdict, risk and the gut call) before the trade, and the result after, which points back to the plan. The time on chain shows the plan came first. Nobody can edit it afterwards, the trader included, so the track record can be checked by anyone in the Solana explorer.
+
+- `js/solana.js` builds the memo transaction by hand (no libraries) and Phantom signs and sends it.
+- It runs on **Solana devnet** (free test SOL). In Phantom: Settings, Developer Settings, turn on Testnet Mode and pick Solana Devnet.
 
 ## How it works
 
@@ -22,29 +84,5 @@ Data by Coingecko API.
 | `js/engine.js` | The rulebook math (walls, stops, gates, score, size). No network, easy to test |
 | `js/app.js` | Gets data, draws the results, keeps the journal in your browser |
 | `js/solana.js` | Builds the Solana Memo transaction for the stamps (Phantom signs it) |
-| `api/cg.js` | A private relay to CoinGecko. The API key stays on the server, never in the page or this repo |
-
-CoinGecko data used: `/coins/markets` (price, 24h range, volume, BTC's last hour), `/coins/{id}/ohlc` (4h candles over 14 days for walls and EMAs, 30m candles over 1 day for stops), `/coins/{id}/market_chart` (60 daily closes for RSI).
-
-Add `?demo` to the address to try it with sample data and no key.
-
-## Put it online (about 10 minutes)
-
-**1. GitHub (stores the code)**
-1. Sign in at github.com, click **+** at the top right, then **New repository**. Name it `castellan-filter`, choose **Public**, and click **Create repository**.
-2. Click **uploading an existing file**. Drag in everything from this folder (`index.html`, `README.md`, `.gitignore`, and the `api` and `js` folders), then click **Commit changes**.
-
-**2. Vercel (runs the site and keeps the key private)**
-1. Go to vercel.com and choose **Sign up**, then **Continue with GitHub**. The free Hobby plan is enough.
-2. Click **Add New…**, then **Project**. Pick `castellan-filter` and click **Import**.
-3. Open **Environment Variables**. Add the name `COINGECKO_API_KEY` with your key as the value. **The key goes only here, never in a file.**
-4. Click **Deploy**. You get a link like `castellan-filter.vercel.app`.
-
-Changing a file on GitHub makes Vercel update the site by itself.
-
-## Solana record
-
-Each journal entry can be **stamped on Solana** with the Memo program: the plan (coin, side, entry, stop, target, R, score, verdict, risk and the gut call) before the trade, and the result after, which points back to the plan. The time on chain shows the plan came first. Nobody can edit it afterwards, the trader included, so the track record can be checked by anyone in the Solana explorer.
-
-- `js/solana.js` builds the memo transaction by hand (no libraries) and Phantom signs and sends it.
-- It runs on **Solana devnet** (free test SOL). In Phantom: Settings, Developer Settings, turn on Testnet Mode and pick Solana Devnet.
+| `api/cg.js` | The private relay to CoinGecko |
+| `.env.example` | The one setting the app needs, with no real key in it |
